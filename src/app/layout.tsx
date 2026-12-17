@@ -4,8 +4,8 @@ import { ensureInitialized } from '@/lib/bootstrap';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: '排班系统',
-  description: '排班任务发布、意愿收集与自动匹配排班系统',
+  title: 'SchSys',
+  description: '排班任务发布、意愿收集与自动匹配系统',
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
@@ -14,7 +14,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 
   return (
     <html lang="zh-CN">
-      <body>{children}</body>
+      <body>
+        {/* 极光光斑层：固定铺底，不拦截交互 */}
+        <div className="aurora-field" aria-hidden />
+        <div className="page-shell">{children}</div>
+      </body>
     </html>
   );
 }

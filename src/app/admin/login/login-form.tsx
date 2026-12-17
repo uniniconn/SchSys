@@ -35,7 +35,7 @@ export default function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3">
+    <form onSubmit={onSubmit} className="space-y-5">
       {error ? <div className="alert alert-error">{error}</div> : null}
       <div>
         <label className="label" htmlFor="username">
@@ -45,6 +45,7 @@ export default function LoginForm() {
           id="username"
           className="input"
           autoComplete="username"
+          autoFocus
           value={username}
           onChange={(event) => setUsername(event.target.value)}
           required
@@ -64,7 +65,7 @@ export default function LoginForm() {
           required
         />
       </div>
-      <button type="submit" className="btn btn-primary w-full" disabled={pending}>
+      <button type="submit" className="btn btn-primary w-full py-2.5" disabled={pending}>
         {pending ? '登录中…' : '登录'}
       </button>
     </form>

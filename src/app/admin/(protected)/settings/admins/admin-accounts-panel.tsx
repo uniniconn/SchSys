@@ -23,7 +23,7 @@ export default function AdminAccountsPanel({ admins }: { admins: AdminRow[] }) {
   const [resetState, resetAction, resetPending] = useActionState<ActionState, FormData>(resetAdminPasswordAction, {});
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="card">
         <div className="card-title">新增管理员账号</div>
         {createState.error ? <div className="alert alert-error mb-2">{createState.error}</div> : null}

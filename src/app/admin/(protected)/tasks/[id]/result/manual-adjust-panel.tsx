@@ -9,6 +9,7 @@ import {
   updateAssignmentNoteAction,
 } from '../manual-actions';
 import type { CalendarPerson } from '@/lib/result';
+import { shiftTimeText } from '@/lib/display';
 
 export type ManualRow = {
   date: string;
@@ -238,7 +239,7 @@ export default function ManualAdjustPanel({
                     <td className="nowrap align-top">
                       {row.shiftName}
                       <div className="hint">
-                        {row.startTime}~{row.endTime}
+                        {shiftTimeText(row.startTime, row.endTime)}
                       </div>
                     </td>
                     <td className="nowrap align-top">
@@ -259,7 +260,7 @@ export default function ManualAdjustPanel({
                       ) : (
                         <div className="flex flex-wrap gap-1">
                           {row.people.map((person) => (
-                            <span key={person.assignmentId} className="inline-flex items-center gap-1 border border-line px-1.5 py-0.5">
+                            <span key={person.assignmentId} className="inline-flex items-center gap-1 rounded-full bg-soft px-2.5 py-[3px]">
                               <span>{person.name}</span>
                               <span className={`hint ${person.manual ? 'text-brand' : ''}`}>{sourceBadge(person)}</span>
                               {person.note ? <span className="hint" title={person.note}>＊</span> : null}
@@ -312,7 +313,7 @@ export default function ManualAdjustPanel({
                         {isOpen ? '收起' : '添加人员'}
                       </button>
                       {isOpen ? (
-                        <div className="mt-2 border border-line p-2">
+                        <div className="mt-2 rounded-xl bg-soft p-3">
                           {loadingKey === key ? (
                             <p className="hint">正在读取候选人…</p>
                           ) : list.length === 0 ? (

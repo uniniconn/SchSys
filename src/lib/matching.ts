@@ -102,15 +102,13 @@ const WORKLOAD_RANK: Record<WorkloadPreference, number> = { more: 0, normal: 1, 
 export function slotGroupDemand(
   areas: Array<{ headcount: number }>,
   coverage: 'shared' | 'exclusive',
-  maxAreasPerPerson = 2,
+  _maxAreasPerPerson = 2,
 ): number {
   if (areas.length === 0) return 0;
   const counts = areas.map((area) => Math.max(0, area.headcount));
   if (coverage === 'exclusive') return counts.reduce((sum, count) => sum + count, 0);
-  const maxCount = Math.max(...counts);
-  const totalCount = counts.reduce((sum, count) => sum + count, 0);
-  // shared：一个人最多覆盖 maxAreasPerPerson 个区域，同时至少要满足“人数最多的区域”
-  return Math.max(maxCount, Math.ceil(totalCount / Math.max(1, maxAreasPerPerson)));
+  // shared（区域组模式）：一人负责组内全部区域，因此组需求 = 组内区域人数最大值
+  return Math.max(...counts);
 }
 
 export function matchSchedule(input: MatchInput): MatchResult {
@@ -309,24 +307,14 @@ export function matchSchedule(input: MatchInput): MatchResult {
           }
         }
       } else {
-        const areaCount = new Map<string, number>();
-        for (const area of areas) {
-          let picked = 0;
-          const candidates = [...groupPeople].sort((a, b) => {
-            const countA = areaCount.get(a.id) ?? 0;
-            const countB = areaCount.get(b.id) ?? 0;
-            if (countA !== countB) return countA - countB;
-            const loadA = userSlotTotal.get(a.id) ?? 0;
-            const loadB = userSlotTotal.get(b.id) ?? 0;
-            if (loadA !== loadB) return loadA - loadB;
-            return submittedAtMs(a) - submittedAtMs(b);
-          });
-          for (const person of candidates) {
-            if (picked >= area.headcount) break;
-            if ((areaCount.get(person.id) ?? 0) >= maxAreasPerPerson) continue;
-            areaCount.set(person.id, (areaCount.get(person.id) ?? 0) + 1);
+        // 区域组模式：组内每个人负责该组全部区域
+        const sortedPeople = [...groupPeople].sort(
+          (a, b) => (userSlotTotal.get(a.id) ?? 0) - (userSlotTotal.get(b.id) ?? 0) || submittedAtMs(a) - submittedAtMs(b),
+        );
+        for (const person of sortedPeople) {
+          for (const area of areas) {
+            if ((assignmentCountByArea.get(area.areaId) ?? 0) >= area.headcount) continue;
             assignToArea(person, area);
-            picked += 1;
           }
         }
       }
@@ -348,9 +336,6 @@ export function matchSchedule(input: MatchInput): MatchResult {
         if (capped > 0) reasons.push(`有 ${capped} 人受工作量上限限制`);
         if (sameDayBlocked > 0) reasons.push(`有 ${sameDayBlocked} 人同日已被安排其他班次`);
         if (!input.allowSameDayMultiple) reasons.push('未开启“允许同日多班”，同日只能安排一个班次');
-        if (coverage === 'shared' && maxAreasPerPerson < areas.length) {
-          reasons.push(`同组兼顾上限为 ${maxAreasPerPerson} 个区域，剩余区域无法由同一人覆盖`);
-        }
         if (groupPeopleCount <= 0) reasons.push('该区域组没有可用人员');
         if (unavailableReasons.length > 0) reasons.push(`另有 ${unavailableReasons.length} 人标记无法排班`);
         reasons.push('不强行安排“无法排班”用户');

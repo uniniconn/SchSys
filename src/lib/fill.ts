@@ -20,6 +20,8 @@ export type PublicTask = {
   allowSameDayMultiple: boolean;
   areaCoverage: 'shared' | 'exclusive';
   maxAreasPerPerson: number;
+  /** 每个填写者最少需选择的日期数（首选+次选合计），null 表示不限 */
+  minDaysPerPerson: number | null;
   publicToken: string;
   shifts: Array<{
     id: string;
@@ -57,6 +59,7 @@ export async function findTaskByToken(token: string): Promise<PublicTask | null>
     allowSameDayMultiple: task.allowSameDayMultiple,
     areaCoverage: task.areaCoverage === 'exclusive' ? 'exclusive' : 'shared',
     maxAreasPerPerson: task.maxAreasPerPerson,
+    minDaysPerPerson: task.minDaysPerPerson ?? null,
     publicToken: task.publicToken,
     shifts: task.shifts.map((shift) => ({
       id: shift.id,

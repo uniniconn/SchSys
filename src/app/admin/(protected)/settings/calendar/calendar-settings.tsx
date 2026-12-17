@@ -121,7 +121,7 @@ export default function CalendarSettings() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {message ? <div className={`alert ${message.kind === 'error' ? 'alert-error' : 'alert-ok'}`}>{message.text}</div> : null}
 
       <div className="card">

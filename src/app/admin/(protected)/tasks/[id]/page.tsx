@@ -9,12 +9,13 @@ import { prisma } from '@/lib/prisma';
 import { requireAdminPage } from '@/lib/auth';
 import { getFillProgress, getRosterComparison, getSubmissionSummaries, getUnavailableReasons } from '@/lib/task-data';
 import { formatDateTime } from '@/lib/date-utils';
+import { shiftTimeText } from '@/lib/display';
 import { normalizeName } from '@/lib/roster';
 import { TASK_STATUS_LABEL } from '@/lib/types';
 import { resolveBaseUrl } from '@/lib/http';
 import { computeGapsFromAssignments, sourceText } from '@/lib/result';
 
-export const metadata = { title: '任务详情 - 排班系统' };
+export const metadata = { title: '任务详情 - SchSys' };
 
 function toDateTimeLocal(value: Date | null): string {
   if (!value) return '';
@@ -89,10 +90,10 @@ export default async function TaskDetailPage({
     .reduce((sum, requirement) => sum + requirement.headcount, 0);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-bold">{task.name}</h1>
+          <h1 className="page-title">{task.name}</h1>
           <p className="hint">
             {task.dateStart} ~ {task.dateEnd} ・{' '}
             <span className="badge">{TASK_STATUS_LABEL[task.status] ?? task.status}</span> ・ 班次 {task.shifts.length} 个 ・
@@ -150,21 +151,21 @@ export default async function TaskDetailPage({
       <div className="card">
         <div className="card-title">填写情况</div>
         <div className="grid gap-3 md:grid-cols-4">
-          <div className="border border-line p-3">
+          <div className="rounded-xl bg-soft p-3.5">
             <div className="hint">已填写人数</div>
-            <div className="text-2xl font-bold">{progress.submitted}</div>
+            <div className="stat-value">{progress.submitted}</div>
           </div>
-          <div className="border border-line p-3">
+          <div className="rounded-xl bg-soft p-3.5">
             <div className="hint">应填写人数（名单人数）</div>
-            <div className="text-2xl font-bold">{progress.expected > 0 ? progress.expected : '未上传名单'}</div>
+            <div className="stat-value">{progress.expected > 0 ? progress.expected : '未上传名单'}</div>
           </div>
-          <div className="border border-line p-3">
+          <div className="rounded-xl bg-soft p-3.5">
             <div className="hint">未填写人数</div>
-            <div className="text-2xl font-bold">{progress.expected > 0 ? progress.pending : '-'}</div>
+            <div className="stat-value">{progress.expected > 0 ? progress.pending : '-'}</div>
           </div>
-          <div className="border border-line p-3">
+          <div className="rounded-xl bg-soft p-3.5">
             <div className="hint">已产生排班人次</div>
-            <div className="text-2xl font-bold">{assignments.length}</div>
+            <div className="stat-value">{assignments.length}</div>
           </div>
         </div>
         <p className="hint mt-2">
@@ -431,11 +432,11 @@ export default async function TaskDetailPage({
                   <tr key={shift.id}>
                     <td className="nowrap font-medium">{shift.name}</td>
                     <td className="nowrap">
-                      {shift.startTime} ~ {shift.endTime}
+                      {shiftTimeText(shift.startTime, shift.endTime)}
                     </td>
                     <td>
                       {shiftAreas.map((area) => (
-                        <span key={area.id} className="mr-2 inline-block border border-line px-1 py-0.5 text-xs">
+                        <span key={area.id} className="mr-2 inline-block rounded-full bg-soft px-2 py-0.5 text-xs">
                           {area.name}
                           <span className="hint ml-1">
                             {area.groupName} / {area.defaultHeadcount} 人

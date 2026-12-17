@@ -17,7 +17,12 @@ function fillTtlSeconds(): number {
 }
 
 function cookieSecure(): boolean {
-  return process.env.COOKIE_SECURE === 'true' || process.env.NODE_ENV === 'production';
+  // 显式配置优先：NODE_ENV=production 但站点跑在 HTTP 上时，
+  // 带 Secure 的 Cookie 会被浏览器直接丢弃 → 登录后立刻掉线。
+  const explicit = process.env.COOKIE_SECURE;
+  if (explicit === 'true') return true;
+  if (explicit === 'false') return false;
+  return process.env.NODE_ENV === 'production';
 }
 
 export type AdminSession = { adminId: string; username: string; isSuper: boolean };

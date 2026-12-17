@@ -46,7 +46,7 @@ export default function RosterPanel({
         ) : null}
       </div>
 
-      <form action={uploadAction} className="space-y-2 border border-line p-3">
+      <form action={uploadAction} className="space-y-2 rounded-xl bg-soft p-3.5">
         <input type="hidden" name="taskId" value={taskId} />
         <input type="hidden" name="data-action" value="upload-roster" />
         <div className="grid gap-3 md:grid-cols-2">

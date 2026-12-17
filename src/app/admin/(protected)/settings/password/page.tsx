@@ -1,15 +1,15 @@
 import PasswordForm from './password-form';
 import { requireAdminPage } from '@/lib/auth';
 
-export const metadata = { title: '修改密码 - 排班系统' };
+export const metadata = { title: '修改密码 - SchSys' };
 
 export default async function PasswordPage() {
   const session = await requireAdminPage();
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-bold">修改密码</h1>
+        <h1 className="page-title">修改密码</h1>
         <p className="hint">当前账号：{session.username}。首次登录后请立即修改初始密码。</p>
       </div>
       <div className="card max-w-xl">

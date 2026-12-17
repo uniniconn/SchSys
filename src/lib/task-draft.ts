@@ -1,44 +1,44 @@
-import { diffDays, enumerateDates, isDateString, isTimeString } from './date-utils.ts';
+import { diffDays, isDateString, isTimeString } from './date-utils.ts';
 import type { CalendarEntry } from './calendar-api.ts';
-import { buildCalendarIndex, normalizeDateRule, shiftDates, type ShiftDateRule } from './schedule-rules.ts';
+import { buildCalendarIndex, isWorkday, weekdayOf } from './schedule-rules.ts';
 
-/** 创建任务时的“草稿”结构：客户端与服务端共用，提交时整体以 JSON 传递 */
-export type DraftArea = {
+/**
+ * 创建任务时的“草稿”结构（v2：日期直选 + 区域组）
+ *
+ * 新模型的三个步骤：
+ *   1. selectedDates：在一张大日历上直接点选需要排班的日期（精确到天）
+ *   2. groups：自定义区域组，组内可含多个区域；一天一人只负责一个组，组内所有区域自动归属该人
+ *   3. minDaysPerPerson：每个填写者至少要选多少天（首选 + 次选合计）
+ *
+ * 时段（timeStart/timeEnd）可留空；留空表示全天，导出时不显示时间列。
+ */
+
+export type DraftGroup = {
+  /** 区域组名称，例如「教学楼 A」 */
   name: string;
-  groupName: string;
-  defaultHeadcount: number;
-};
-
-export type DraftShift = {
-  name: string;
-  startTime: string;
-  endTime: string;
-  dateRule: ShiftDateRule;
-  areas: DraftArea[];
-};
-
-export type DraftOverride = {
-  date: string;
-  shiftIndex: number;
-  areaIndex: number;
+  /** 该组每天需要几人（每人负责组内全部区域） */
   headcount: number;
+  /** 组内区域名称列表 */
+  areas: string[];
 };
 
 export type TaskDraft = {
   name: string;
   description: string;
+  /** 直接选中的日期（yyyy-MM-dd，升序去重） */
+  selectedDates: string[];
+  /** 由 selectedDates 推导的最小/最大日期，仅用于存储与日历展示 */
   dateStart: string;
   dateEnd: string;
+  /** 时段，可留空表示全天 */
+  timeStart: string;
+  timeEnd: string;
+  groups: DraftGroup[];
+  /** 每个填写者最少需选择的日期数（首选+次选合计），null 表示不限 */
+  minDaysPerPerson: number | null;
   fillDeadline: string;
   fillPassword: string;
-  templateKey?: string;
-  allowSameDayMultiple: boolean;
-  areaCoverage: 'shared' | 'exclusive';
-  maxAreasPerPerson: number;
-  lessDefaultMax?: number | null;
   weekend: number[];
-  shifts: DraftShift[];
-  overrides: DraftOverride[];
   calendar?: {
     useApi: boolean;
     manualEntries?: CalendarEntry[];
@@ -47,165 +47,60 @@ export type TaskDraft = {
 
 export type RequirementRow = {
   date: string;
-  shiftIndex: number;
+  groupIndex: number;
   areaIndex: number;
   headcount: number;
 };
 
 export type DraftSummary = {
   dates: number;
-  shifts: number;
+  groups: number;
   areas: number;
   totalRequired: number;
-  cells: number;
 };
 
 export const MAX_DRAFT_DAYS = 200;
-export const MAX_DRAFT_SHIFTS = 20;
-export const MAX_DRAFT_AREAS = 10;
-export const MAX_DRAFT_OVERRIDES = 5000;
+export const MAX_DRAFT_GROUPS = 20;
+export const MAX_DRAFT_AREAS_PER_GROUP = 20;
+export const MAX_GROUP_HEADCOUNT = 200;
 
-export type DateRulePresetKey = 'workday' | 'evening' | 'everyday' | 'weekend';
-
-export type TemplateKey = 'evening' | 'day' | 'weekend' | 'blank';
-
-export const TEMPLATES: Array<{
-  key: TemplateKey;
-  title: string;
-  description: string;
-  build: () => Pick<TaskDraft, 'shifts' | 'areaCoverage' | 'maxAreasPerPerson' | 'allowSameDayMultiple'>;
-}> = [
-  {
-    key: 'evening',
-    title: '晚自习（多区域）',
-    description: '1 个晚自习时段，A/B/C 三个区域各 1 人；按“次日是工作日”自动保留周日晚与节前晚',
-    build: () => ({
-      areaCoverage: 'shared',
-      maxAreasPerPerson: 2,
-      allowSameDayMultiple: false,
-      shifts: [
-        {
-          name: '晚自习',
-          startTime: '18:30',
-          endTime: '21:30',
-          dateRule: normalizeDateRule({
-            weekdays: [0, 1, 2, 3, 4],
-            eveOfWorkday: true,
-            excludeHolidays: true,
-            includeDates: [],
-            excludeDates: [],
-          }),
-          areas: [
-            { name: 'A 区', groupName: '教学楼 A', defaultHeadcount: 1 },
-            { name: 'B 区', groupName: '教学楼 A', defaultHeadcount: 1 },
-            { name: 'C 区', groupName: '教学楼 B', defaultHeadcount: 1 },
-          ],
-        },
-      ],
-    }),
-  },
-  {
-    key: 'day',
-    title: '白班值班',
-    description: '工作日白天 1 个班次、1 个区域、1 人',
-    build: () => ({
-      areaCoverage: 'exclusive',
-      maxAreasPerPerson: 1,
-      allowSameDayMultiple: false,
-      shifts: [
-        {
-          name: '白班',
-          startTime: '08:00',
-          endTime: '17:00',
-          dateRule: normalizeDateRule({ weekdays: [1, 2, 3, 4, 5], eveOfWorkday: false, excludeHolidays: true }),
-          areas: [{ name: '默认区域', groupName: '默认组', defaultHeadcount: 1 }],
-        },
-      ],
-    }),
-  },
-  {
-    key: 'weekend',
-    title: '周末值班',
-    description: '仅周六、周日，1 个班次、1 个区域',
-    build: () => ({
-      areaCoverage: 'exclusive',
-      maxAreasPerPerson: 1,
-      allowSameDayMultiple: false,
-      shifts: [
-        {
-          name: '周末班',
-          startTime: '09:00',
-          endTime: '17:00',
-          dateRule: normalizeDateRule({ weekdays: [0, 6], eveOfWorkday: false, excludeHolidays: false }),
-          areas: [{ name: '默认区域', groupName: '默认组', defaultHeadcount: 1 }],
-        },
-      ],
-    }),
-  },
-  {
-    key: 'blank',
-    title: '空白任务',
-    description: '1 个班次、1 个区域，从零开始配置',
-    build: () => ({
-      areaCoverage: 'exclusive',
-      maxAreasPerPerson: 1,
-      allowSameDayMultiple: false,
-      shifts: [
-        {
-          name: '班次 1',
-          startTime: '08:00',
-          endTime: '16:00',
-          dateRule: normalizeDateRule({ weekdays: [1, 2, 3, 4, 5], eveOfWorkday: false, excludeHolidays: true }),
-          areas: [{ name: '默认区域', groupName: '默认组', defaultHeadcount: 1 }],
-        },
-      ],
-    }),
-  },
-];
-
-export function createDraftFromTemplate(templateKey: TemplateKey = 'evening'): TaskDraft {
-  const template = TEMPLATES.find((item) => item.key === templateKey) ?? TEMPLATES[0];
-  const built = template.build();
+/** 空白草稿 */
+export function createEmptyDraft(): TaskDraft {
   return {
     name: '',
     description: '',
+    selectedDates: [],
     dateStart: '',
     dateEnd: '',
+    timeStart: '',
+    timeEnd: '',
+    groups: [{ name: '区域组 1', headcount: 1, areas: ['区域 1'] }],
+    minDaysPerPerson: null,
     fillDeadline: '',
     fillPassword: '',
-    templateKey: template.key,
-    allowSameDayMultiple: built.allowSameDayMultiple,
-    areaCoverage: built.areaCoverage,
-    maxAreasPerPerson: built.maxAreasPerPerson,
-    lessDefaultMax: null,
     weekend: [0, 6],
-    shifts: built.shifts,
-    overrides: [],
     calendar: { useApi: true },
   };
+}
+
+/** 兼容旧调用点（新手引导等） */
+export function createDraftFromTemplate(_templateKey?: string): TaskDraft {
+  return createEmptyDraft();
 }
 
 /** 把任意输入规整为 TaskDraft，并返回所有校验错误（供向导逐项定位） */
 export function normalizeDraft(input: unknown): { draft: TaskDraft; errors: string[] } {
   const errors: string[] = [];
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
-  const base = createDraftFromTemplate('blank');
+  const base = createEmptyDraft();
 
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
   const description = typeof raw.description === 'string' ? raw.description.trim() : '';
-  const dateStart = typeof raw.dateStart === 'string' ? raw.dateStart.trim() : '';
-  const dateEnd = typeof raw.dateEnd === 'string' ? raw.dateEnd.trim() : '';
   const fillDeadline = typeof raw.fillDeadline === 'string' ? raw.fillDeadline.trim() : '';
   const fillPassword = typeof raw.fillPassword === 'string' ? raw.fillPassword.trim() : '';
 
   if (!name) errors.push('请填写任务名称');
   if (name.length > 100) errors.push('任务名称不能超过 100 个字符');
-  if (!isDateString(dateStart) || !isDateString(dateEnd)) {
-    errors.push('请选择有效的任务日期范围');
-  } else {
-    if (dateStart > dateEnd) errors.push('开始日期不能晚于结束日期');
-    if (diffDays(dateStart, dateEnd) > MAX_DRAFT_DAYS - 1) errors.push(`日期范围不能超过 ${MAX_DRAFT_DAYS} 天`);
-  }
   if (fillPassword && fillPassword.length < 4) errors.push('填写密码至少 4 位');
 
   let fillDeadlineIso = '';
@@ -215,98 +110,109 @@ export function normalizeDraft(input: unknown): { draft: TaskDraft; errors: stri
     else fillDeadlineIso = fillDeadline;
   }
 
-  const areaCoverage = raw.areaCoverage === 'exclusive' ? 'exclusive' : 'shared';
-  const maxAreasRaw = Number(raw.maxAreasPerPerson);
-  const maxAreasPerPerson = Number.isFinite(maxAreasRaw) ? Math.min(10, Math.max(1, Math.floor(maxAreasRaw))) : 2;
-  const lessDefaultMaxRaw = raw.lessDefaultMax;
-  const lessDefaultMax =
-    lessDefaultMaxRaw === null || lessDefaultMaxRaw === undefined || lessDefaultMaxRaw === ''
-      ? null
-      : Math.max(0, Math.min(365, Math.floor(Number(lessDefaultMaxRaw))));
+  /* ------------------------------ 日期 ------------------------------ */
+  const rawDates = Array.isArray(raw.selectedDates) ? raw.selectedDates : [];
+  const dateSet = new Set<string>();
+  for (const value of rawDates) {
+    if (typeof value === 'string' && isDateString(value)) dateSet.add(value);
+  }
+  const selectedDates = [...dateSet].sort();
+  if (selectedDates.length === 0) errors.push('请在日历上至少选择一天');
+  if (selectedDates.length > MAX_DRAFT_DAYS) errors.push(`一次最多选择 ${MAX_DRAFT_DAYS} 天`);
+  if (selectedDates.length > 1) {
+    // 允许跨年，但单次跨度不宜过大（防止误点导致生成海量需求）
+    if (diffDays(selectedDates[0], selectedDates[selectedDates.length - 1]) > 730) {
+      errors.push('所选日期跨度过大，请检查是否误选');
+    }
+  }
+
+  /* ------------------------------ 时段 ------------------------------ */
+  let timeStart = typeof raw.timeStart === 'string' ? raw.timeStart.trim() : '';
+  let timeEnd = typeof raw.timeEnd === 'string' ? raw.timeEnd.trim() : '';
+  if (timeStart || timeEnd) {
+    if (!isTimeString(timeStart) || !isTimeString(timeEnd)) {
+      errors.push('时段格式应为 HH:mm，或全部留空表示全天');
+      timeStart = '';
+      timeEnd = '';
+    } else if (timeStart >= timeEnd) {
+      errors.push('结束时间必须晚于开始时间');
+    }
+  }
+
+  /* ----------------------------- 区域组 ----------------------------- */
+  const rawGroups = Array.isArray(raw.groups) ? raw.groups : [];
+  if (rawGroups.length === 0) errors.push('请至少添加一个区域组');
+  if (rawGroups.length > MAX_DRAFT_GROUPS) errors.push(`区域组数量不能超过 ${MAX_DRAFT_GROUPS} 个`);
+
+  const groupNames = new Set<string>();
+  const groups: DraftGroup[] = [];
+
+  rawGroups.slice(0, MAX_DRAFT_GROUPS).forEach((item, groupIndex) => {
+    const record = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const groupName = typeof record.name === 'string' ? record.name.trim() : '';
+    if (!groupName) errors.push(`第 ${groupIndex + 1} 个区域组缺少名称`);
+    if (groupName.length > 30) errors.push(`区域组名称过长：${groupName.slice(0, 30)}…`);
+    if (groupName && groupNames.has(groupName)) errors.push(`区域组名称重复：${groupName}`);
+    groupNames.add(groupName);
+
+    const headcountRaw = Number(record.headcount);
+    const headcount = Number.isFinite(headcountRaw)
+      ? Math.max(0, Math.min(MAX_GROUP_HEADCOUNT, Math.floor(headcountRaw)))
+      : 1;
+    if (headcount <= 0) errors.push(`区域组「${groupName || groupIndex + 1}」每天至少需要 1 人`);
+
+    const rawAreas = Array.isArray(record.areas) ? record.areas : [];
+    const areaNames = new Set<string>();
+    const areas: string[] = [];
+    for (const areaItem of rawAreas) {
+      const areaName = typeof areaItem === 'string' ? areaItem.trim() : '';
+      if (!areaName) continue;
+      if (areaName.length > 30) {
+        errors.push(`区域名称过长：${areaName.slice(0, 30)}…`);
+        continue;
+      }
+      if (areaNames.has(areaName)) errors.push(`区域组「${groupName || groupIndex + 1}」内区域重名：${areaName}`);
+      areaNames.add(areaName);
+      areas.push(areaName);
+    }
+    if (areas.length === 0) errors.push(`区域组「${groupName || groupIndex + 1}」至少需要一个区域`);
+    if (areas.length > MAX_DRAFT_AREAS_PER_GROUP) {
+      errors.push(`每个区域组最多 ${MAX_DRAFT_AREAS_PER_GROUP} 个区域`);
+    }
+    groups.push({ name: groupName, headcount, areas: areas.slice(0, MAX_DRAFT_AREAS_PER_GROUP) });
+  });
+
+  /* --------------------------- 最少可选天数 --------------------------- */
+  const minRaw = raw.minDaysPerPerson;
+  let minDaysPerPerson: number | null = null;
+  if (minRaw !== null && minRaw !== undefined && String(minRaw).trim() !== '') {
+    const parsed = Number(minRaw);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      errors.push('每人最少天数应不小于 1');
+    } else {
+      minDaysPerPerson = Math.floor(parsed);
+      if (selectedDates.length > 0 && minDaysPerPerson > selectedDates.length) {
+        errors.push(`每人最少天数（${minDaysPerPerson}）不能超过可选日期总数（${selectedDates.length}）`);
+      }
+    }
+  }
 
   const weekendRaw = Array.isArray(raw.weekend) ? raw.weekend : base.weekend;
   const weekend = [...new Set(weekendRaw.map(Number).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6))];
-  if (weekend.length === 0) weekend.push(0, 6);
-
-  const rawShifts = Array.isArray(raw.shifts) ? raw.shifts : [];
-  if (rawShifts.length === 0) errors.push('请至少添加一个班次');
-  if (rawShifts.length > MAX_DRAFT_SHIFTS) errors.push(`班次数量不能超过 ${MAX_DRAFT_SHIFTS} 个`);
-
-  const shiftNames = new Set<string>();
-  const shifts: DraftShift[] = rawShifts.slice(0, MAX_DRAFT_SHIFTS).map((item, index) => {
-    const record = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
-    const shiftName = typeof record.name === 'string' ? record.name.trim() : '';
-    const startTime = typeof record.startTime === 'string' ? record.startTime.trim() : '';
-    const endTime = typeof record.endTime === 'string' ? record.endTime.trim() : '';
-    if (!shiftName) errors.push(`第 ${index + 1} 个班次缺少名称`);
-    if (shiftName.length > 30) errors.push(`第 ${index + 1} 个班次名称过长`);
-    if (shiftName && shiftNames.has(shiftName)) errors.push(`班次名称重复：${shiftName}`);
-    shiftNames.add(shiftName);
-    if (!isTimeString(startTime) || !isTimeString(endTime)) errors.push(`班次「${shiftName || index + 1}」时间格式应为 HH:mm`);
-
-    const rawAreas = Array.isArray(record.areas) ? record.areas : [];
-    if (rawAreas.length === 0) errors.push(`班次「${shiftName || index + 1}」至少需要一个区域`);
-    if (rawAreas.length > MAX_DRAFT_AREAS) errors.push(`每个班次最多 ${MAX_DRAFT_AREAS} 个区域`);
-
-    const areaNames = new Set<string>();
-    const areas: DraftArea[] = rawAreas.slice(0, MAX_DRAFT_AREAS).map((areaItem, areaIndex) => {
-      const area = (areaItem && typeof areaItem === 'object' ? areaItem : {}) as Record<string, unknown>;
-      const areaName = typeof area.name === 'string' ? area.name.trim() : '';
-      const groupName = typeof area.groupName === 'string' && area.groupName.trim() ? area.groupName.trim() : '默认组';
-      const headcountRaw = Number(area.defaultHeadcount);
-      const defaultHeadcount = Number.isFinite(headcountRaw) ? Math.max(0, Math.min(500, Math.floor(headcountRaw))) : 1;
-      if (!areaName) errors.push(`班次「${shiftName || index + 1}」第 ${areaIndex + 1} 个区域缺少名称`);
-      if (areaName && areaNames.has(areaName)) errors.push(`班次「${shiftName || index + 1}」区域名称重复：${areaName}`);
-      areaNames.add(areaName);
-      if (groupName.length > 30) errors.push(`区域组名称过长：${groupName}`);
-      return { name: areaName, groupName, defaultHeadcount };
-    });
-
-    return {
-      name: shiftName,
-      startTime,
-      endTime,
-      dateRule: normalizeDateRule(record.dateRule as Partial<ShiftDateRule> | undefined),
-      areas,
-    };
-  });
-
-  const rawOverrides = Array.isArray(raw.overrides) ? raw.overrides : [];
-  if (rawOverrides.length > MAX_DRAFT_OVERRIDES) errors.push(`按天调整的单元格过多（上限 ${MAX_DRAFT_OVERRIDES}）`);
-  const overrides: DraftOverride[] = [];
-  for (const item of rawOverrides.slice(0, MAX_DRAFT_OVERRIDES)) {
-    const record = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
-    const date = typeof record.date === 'string' ? record.date : '';
-    const shiftIndex = Number(record.shiftIndex);
-    const areaIndex = Number(record.areaIndex);
-    const headcountRaw = Number(record.headcount);
-    if (!isDateString(date)) continue;
-    if (!Number.isInteger(shiftIndex) || shiftIndex < 0 || shiftIndex >= shifts.length) continue;
-    if (!Number.isInteger(areaIndex) || areaIndex < 0 || areaIndex >= shifts[shiftIndex].areas.length) continue;
-    if (!Number.isFinite(headcountRaw)) continue;
-    overrides.push({
-      date,
-      shiftIndex,
-      areaIndex,
-      headcount: Math.max(0, Math.min(500, Math.floor(headcountRaw))),
-    });
-  }
 
   const draft: TaskDraft = {
     name,
     description: description.slice(0, 500),
-    dateStart,
-    dateEnd,
+    selectedDates,
+    dateStart: selectedDates[0] ?? '',
+    dateEnd: selectedDates[selectedDates.length - 1] ?? '',
+    timeStart,
+    timeEnd,
+    groups,
+    minDaysPerPerson,
     fillDeadline: fillDeadlineIso,
     fillPassword,
-    templateKey: typeof raw.templateKey === 'string' ? raw.templateKey : undefined,
-    allowSameDayMultiple: Boolean(raw.allowSameDayMultiple),
-    areaCoverage,
-    maxAreasPerPerson,
-    lessDefaultMax,
-    weekend,
-    shifts,
-    overrides,
+    weekend: weekend.length > 0 ? weekend : base.weekend,
     calendar: {
       useApi: !(raw.calendar && typeof raw.calendar === 'object' && (raw.calendar as { useApi?: unknown }).useApi === false),
       manualEntries: Array.isArray((raw.calendar as { manualEntries?: unknown } | undefined)?.manualEntries)
@@ -318,65 +224,105 @@ export function normalizeDraft(input: unknown): { draft: TaskDraft; errors: stri
   return { draft, errors };
 }
 
+/**
+ * 生成排班需求：选中日期 × 区域组 × 组内区域。
+ * 组内每个区域的单日需求人数 = 该组需要的人数（一人负责组内全部区域）。
+ */
 export function generateRequirements(
   draft: TaskDraft,
-  calendarEntries: CalendarEntry[],
+  _calendarEntries?: CalendarEntry[],
 ): { rows: RequirementRow[]; dates: string[]; warnings: string[]; summary: DraftSummary } {
   const warnings: string[] = [];
-  if (!isDateString(draft.dateStart) || !isDateString(draft.dateEnd)) {
-    return { rows: [], dates: [], warnings: ['日期范围无效'], summary: { dates: 0, shifts: draft.shifts.length, areas: 0, totalRequired: 0, cells: 0 } };
-  }
-  const index = buildCalendarIndex(calendarEntries, draft.weekend);
-  const overrideMap = new Map<string, number>();
-  for (const override of draft.overrides) {
-    overrideMap.set(`${override.date}|${override.shiftIndex}|${override.areaIndex}`, override.headcount);
-  }
+  const dates = [...draft.selectedDates].sort();
+  if (dates.length === 0) warnings.push('尚未选择任何日期');
+  if (draft.groups.length === 0) warnings.push('尚未配置区域组');
 
-  const allDates = new Set<string>();
   const rows: RequirementRow[] = [];
+  const activeDates = dates.slice(0, MAX_DRAFT_DAYS);
+  if (dates.length > MAX_DRAFT_DAYS) warnings.push(`日期过多，仅生成前 ${MAX_DRAFT_DAYS} 天`);
 
-  draft.shifts.forEach((shift, shiftIndex) => {
-    const dates = shiftDates(draft.dateStart, draft.dateEnd, shift.dateRule, index, MAX_DRAFT_DAYS);
-    if (dates.length === 0) warnings.push(`班次「${shift.name}」在所选日期范围内没有符合规则的日期`);
-    for (const date of dates) {
-      allDates.add(date);
-      shift.areas.forEach((area, areaIndex) => {
-        const override = overrideMap.get(`${date}|${shiftIndex}|${areaIndex}`);
-        const headcount = override !== undefined ? override : area.defaultHeadcount;
-        if (headcount <= 0) return;
-        rows.push({ date, shiftIndex, areaIndex, headcount });
+  for (const date of activeDates) {
+    draft.groups.forEach((group, groupIndex) => {
+      if (group.headcount <= 0) return;
+      group.areas.forEach((_area, areaIndex) => {
+        rows.push({ date, groupIndex, areaIndex, headcount: group.headcount });
       });
-    }
-  });
-
-  const dates = [...allDates].sort();
-  const areaCount = draft.shifts.reduce((sum, shift) => sum + shift.areas.length, 0);
-  const totalRequired = rows.reduce((sum, row) => sum + row.headcount, 0);
-  const summary: DraftSummary = {
-    dates: dates.length,
-    shifts: draft.shifts.length,
-    areas: areaCount,
-    totalRequired,
-    cells: rows.length,
-  };
-  if (rows.length === 0) warnings.push('生成结果为空：请检查日期规则与区域人数');
-  return { rows, dates, warnings, summary };
-}
-
-/** 每个班次生成后的日期数量（用于向导预览） */
-export function draftShiftDateCounts(draft: TaskDraft, calendarEntries: CalendarEntry[]): number[] {
-  if (!isDateString(draft.dateStart) || !isDateString(draft.dateEnd)) return draft.shifts.map(() => 0);
-  const index = buildCalendarIndex(calendarEntries, draft.weekend);
-  return draft.shifts.map((shift) => shiftDates(draft.dateStart, draft.dateEnd, shift.dateRule, index, MAX_DRAFT_DAYS).length);
-}
-
-export function enumerateDraftDates(draft: TaskDraft, calendarEntries: CalendarEntry[]): string[] {
-  if (!isDateString(draft.dateStart) || !isDateString(draft.dateEnd)) return [];
-  if (draft.shifts.length === 0) return enumerateDates(draft.dateStart, draft.dateEnd, MAX_DRAFT_DAYS);
-  const index = buildCalendarIndex(calendarEntries, draft.weekend);
-  const set = new Set<string>();
-  for (const shift of draft.shifts) {
-    for (const date of shiftDates(draft.dateStart, draft.dateEnd, shift.dateRule, index, MAX_DRAFT_DAYS)) set.add(date);
+    });
   }
-  return [...set].sort();
+
+  const areaCount = draft.groups.reduce((sum, group) => sum + group.areas.length, 0);
+  const summary: DraftSummary = {
+    dates: activeDates.length,
+    groups: draft.groups.length,
+    areas: areaCount,
+    totalRequired: rows.reduce((sum, row) => sum + row.headcount, 0),
+  };
+  if (rows.length === 0) warnings.push('生成结果为空：请检查日期与区域组配置');
+  return { rows, dates: activeDates, warnings, summary };
+}
+
+/** 每天的需求人数合计（用于向导预览） */
+export function draftDayTotals(draft: TaskDraft): Map<string, number> {
+  const totals = new Map<string, number>();
+  const perDay = draft.groups.reduce((sum, group) => sum + Math.max(0, group.headcount), 0);
+  for (const date of draft.selectedDates) totals.set(date, perDay);
+  return totals;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                        日期快捷选择（工作日 + 前一天）                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 计算「一键选择」应覆盖的日期集合。
+ *
+ * 规则：所有法定工作日（含调休补班日）∪ 每个工作日的前一天。
+ * 例如周一~周五上班，则周六不选、周日照常选中（周一的前一天）。
+ */
+export function workdayAndEveDates(
+  rangeStart: string,
+  rangeEnd: string,
+  entries: CalendarEntry[],
+  weekend: number[] = [0, 6],
+): string[] {
+  if (!isDateString(rangeStart) || !isDateString(rangeEnd) || rangeStart > rangeEnd) return [];
+  const index = buildCalendarIndex(entries, weekend);
+  const picked = new Set<string>();
+
+  // 遍历范围向前后各扩一天：起点前一天用于判断「当天是工作日的前一天」，
+  // 终点后一天用于判断「区间最后一天是否是某工作日的前一天」。
+  const limit = new Date(`${rangeEnd}T00:00:00Z`);
+  limit.setUTCDate(limit.getUTCDate() + 1);
+  const limitIso = limit.toISOString().slice(0, 10);
+
+  const cursor = new Date(`${rangeStart}T00:00:00Z`);
+  cursor.setUTCDate(cursor.getUTCDate() - 1);
+  let guard = 0;
+  while (guard < 800) {
+    guard += 1;
+    const iso = cursor.toISOString().slice(0, 10);
+    if (iso > limitIso) break;
+    if (isWorkday(iso, index)) {
+      if (iso >= rangeStart && iso <= rangeEnd) picked.add(iso);
+      const eve = new Date(cursor);
+      eve.setUTCDate(eve.getUTCDate() - 1);
+      const eveIso = eve.toISOString().slice(0, 10);
+      if (eveIso >= rangeStart && eveIso <= rangeEnd) picked.add(eveIso);
+    }
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return [...picked].sort();
+}
+
+/** 某天的日历标记：holiday 节假日 / workday 调休上班 / weekend 周末 / normal 普通工作日 */
+export function dayKind(
+  date: string,
+  entries: CalendarEntry[],
+  weekend: number[] = [0, 6],
+): 'holiday' | 'workday' | 'weekend' | 'normal' {
+  const index = buildCalendarIndex(entries, weekend);
+  if (index.holidays.has(date)) return 'holiday';
+  if (index.workdays.has(date)) return 'workday';
+  if (index.weekend.includes(weekdayOf(date))) return 'weekend';
+  return 'normal';
 }

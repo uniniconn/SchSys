@@ -5,7 +5,7 @@ import { TASK_STATUS_LABEL } from '@/lib/types';
 import { requireAdminPage } from '@/lib/auth';
 import OnboardingCard from './onboarding-card';
 
-export const metadata = { title: '任务列表 - 排班系统' };
+export const metadata = { title: '任务列表 - SchSys' };
 
 function statusBadgeClass(status: string): string {
   if (status === 'draft') return 'badge';
@@ -26,10 +26,10 @@ export default async function DashboardPage() {
   });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <OnboardingCard />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-bold">排班任务</h1>
+        <h1 className="page-title">排班任务</h1>
         <Link className="btn btn-primary" href="/admin/tasks/new">
           + 新建排班任务
         </Link>
@@ -61,7 +61,7 @@ export default async function DashboardPage() {
                 {tasks.map((task) => (
                   <tr key={task.id}>
                     <td>
-                      <Link href={`/admin/tasks/${task.id}`} className="font-medium">
+                      <Link href={`/admin/tasks/${task.id}`} className="font-medium text-ink transition-colors hover:text-brand">
                         {task.name}
                       </Link>
                       {task.description ? <div className="hint mt-1">{task.description}</div> : null}

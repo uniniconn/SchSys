@@ -39,7 +39,7 @@ export default async function FillGatePage({ params }: { params: Promise<{ uuid:
           日期范围：{task.dateStart} ~ {task.dateEnd}
           {task.fillDeadline ? <>　填写截止：{formatDateTime(task.fillDeadline)}</> : null}
         </p>
-        {task.description ? <p className="mb-3 border border-line bg-soft p-2 text-sm">{task.description}</p> : null}
+        {task.description ? <p className="mb-3 rounded-xl bg-soft px-3.5 py-2.5 text-sm">{task.description}</p> : null}
         <PasswordGateForm uuid={uuid} taskName={task.name} />
         <p className="hint mt-4 border-t border-line pt-3">
           无需注册账号，输入管理员提供的填写密码即可进入。填写完成后如需修改，请在管理员确认前重新进入。

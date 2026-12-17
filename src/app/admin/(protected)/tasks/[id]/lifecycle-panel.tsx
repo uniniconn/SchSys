@@ -39,7 +39,7 @@ export default function LifecyclePanel({
   const confirmed = status === 'confirmed' || status === 'matched';
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="card">
         <div className="card-title">任务信息</div>
         {updateState.error ? <div className="alert alert-error mb-2">{updateState.error}</div> : null}
@@ -163,7 +163,7 @@ export default function LifecyclePanel({
           </form>
         )}
 
-        <form action={matchAction} className="border border-line p-3">
+        <form action={matchAction} className="rounded-xl bg-soft p-3.5">
           <input type="hidden" name="taskId" value={taskId} />
           <input type="hidden" name="lifecycleAction" value="match" />
           <input type="hidden" name="data-action" value="match" />

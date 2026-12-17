@@ -43,7 +43,7 @@ export default function FillLinkPanel({
             <th className="w-32">填写链接</th>
             <td>
               <div className="flex flex-wrap items-center gap-2">
-                <code className="border border-line px-1 break-all">{url}</code>
+                <code className="break-all">{url}</code>
                 <CopyButton text={url} label="复制链接" />
                 <a className="btn btn-sm" href={`/fill/${publicToken}`} target="_blank" rel="noreferrer">
                   打开
@@ -60,7 +60,7 @@ export default function FillLinkPanel({
       </table>
 
       <div className="mt-3 flex flex-wrap items-start gap-4">
-        <form action={publishAction} className="border border-line p-3">
+        <form action={publishAction} className="rounded-xl bg-soft p-3.5">
           <input type="hidden" name="taskId" value={taskId} />
           <input type="hidden" name="data-action" value="publish" />
           <p className="mb-2 text-sm font-bold">{published ? '重新发布 / 重设密码' : '发布任务'}</p>
@@ -75,7 +75,7 @@ export default function FillLinkPanel({
           </div>
         </form>
 
-        <form action={resetAction} className="border border-line p-3">
+        <form action={resetAction} className="rounded-xl bg-soft p-3.5">
           <input type="hidden" name="taskId" value={taskId} />
           <input type="hidden" name="data-action" value="reset-fill-password" />
           <p className="mb-2 text-sm font-bold">重置填写密码</p>

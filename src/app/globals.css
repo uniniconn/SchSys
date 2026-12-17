@@ -3,173 +3,505 @@
 @tailwind utilities;
 
 /* ==========================================================================
-   扁平化设计规范：
-   - 禁止：透明度、毛玻璃、渐变、阴影、3D 变换、悬浮透明层
-   - 使用：纯色背景、清晰边框、表格化布局、按钮无阴影
-   - 主色：蓝色（brand）+ 中性灰，语义色仅用于状态
+   设计语言：Auroraqua · 冰态果冻（Iced Jelly）玻璃拟态
+   --------------------------------------------------------------------------
+   取自 Shiho-Patch/Auroraqua-UI 的材质配方：
+   - 极光粉紫底 + 三层径向光晕，冷调冰面
+   - 玻璃层 = 半透白 + blur(22px) saturate(1.7) + 1px 高光边 + 顶部内高光
+   - 主色为紫→粉渐变（#7c3aed → #db2777），青色仅作极光点缀
+   - 阴影一律带紫调、大扩散、低不透明度，制造「果冻厚度」
+
+   可读性底线（不受换肤影响）：
+   中文正文 ≥13px，三级文字对比 ≥4.5:1，中文不做负字距；
+   玻璃只做承载层，正文永远压在 ≥70% 白度的冰面上，深色字压得住。
    ========================================================================== */
 
 :root {
-  --line: #c7ccd6;
-  --line-strong: #98a1b0;
-  --ink: #111827;
-  --ink-soft: #4b5563;
-  --brand: #1d4ed8;
-  --brand-dark: #1739a8;
-  --soft: #f4f6fa;
-  --ok: #15803d;
-  --danger: #b91c1c;
+  --canvas: #fbf6fd;
+  --ink: #191233; /* 正文   15.8:1 on white */
+  --ink-soft: #4a4168; /* 次要    8.4:1 */
+  --ink-faint: #6a6188; /* 三级    5.3:1 */
+  --brand: #7c3aed; /* 白字 5.0:1 */
+  --brand-dark: #6d28d9;
+  --brand-light: #ede9fe;
+  --brand-tint: #f6f0ff;
+  --accent: #db2777; /* 白字 4.9:1 */
+  --aqua: #0e7490;
+  --danger: #be123c;
+  --line: #e8ddf8;
+  --line-strong: #d3c2f0;
+  --soft: #f6f1fd;
+
+  /* 玻璃配方 */
+  --glass-bg: linear-gradient(150deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.56));
+  --glass-border: rgba(255, 255, 255, 0.9);
+  --glass-blur: saturate(170%) blur(22px);
+  --glass-shadow: 0 12px 36px -16px rgba(76, 29, 149, 0.3), 0 2px 8px -2px rgba(76, 29, 149, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 * {
-  box-shadow: none !important;
-  text-shadow: none !important;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
 body {
   margin: 0;
   padding: 0;
-  background: #ffffff;
-  color: var(--ink);
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* 极光冰面：三层径向光晕叠在粉紫渐变上，固定铺满视口 */
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', Roboto, 'Helvetica Neue', Arial,
+  min-height: 100vh;
+  color: var(--ink);
+  background-color: #fdf5fb;
+  background-image: radial-gradient(1200px 720px at 6% -8%, #ffe1f1 0%, rgba(255, 225, 241, 0) 62%),
+    radial-gradient(1000px 680px at 96% -4%, #e7dcff 0%, rgba(231, 220, 255, 0) 58%),
+    radial-gradient(980px 620px at 48% 108%, #d8f4ff 0%, rgba(216, 244, 255, 0) 60%),
+    linear-gradient(135deg, #fff6fb 0%, #fdf1f7 42%, #f1edfd 100%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', Roboto, 'Helvetica Neue', Arial,
     sans-serif;
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 1.7;
+  font-weight: 400;
+  letter-spacing: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 缓慢漂移的极光团，只动 transform，且尊重「减弱动态效果」 */
+.aurora-field {
+  position: fixed;
+  inset: -20% -10% auto -10%;
+  height: 120vh;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.75;
+  background: radial-gradient(680px 420px at 22% 18%, rgba(255, 143, 208, 0.4), rgba(255, 143, 208, 0) 60%),
+    radial-gradient(620px 400px at 78% 12%, rgba(150, 118, 255, 0.34), rgba(150, 118, 255, 0) 60%),
+    radial-gradient(540px 380px at 62% 42%, rgba(103, 232, 249, 0.26), rgba(103, 232, 249, 0) 62%);
+  filter: blur(6px);
+  animation: aurora-drift 26s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-2.5%, 1.5%, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(2%, -1%, 0) scale(1.02);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-field {
+    animation: none;
+  }
+}
+
+/* 页面内容压在极光层之上 */
+.page-shell {
+  position: relative;
+  z-index: 1;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+table,
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: rgba(219, 39, 119, 0.18);
+  color: #651047;
 }
 
 a {
-  color: var(--brand);
+  color: inherit;
   text-decoration: none;
+  transition: color 0.18s cubic-bezier(0.25, 0.1, 0.25, 1), opacity 0.18s ease;
 }
 
 a:hover {
-  text-decoration: underline;
+  color: var(--brand-dark);
+}
+
+code {
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--line);
+  padding: 1px 6px;
+  font-size: 0.92em;
+  color: var(--ink-soft);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 @layer components {
+  /* -------------------------------- 玻璃容器 -------------------------------- */
   .card {
-    @apply border border-line bg-white p-4;
+    position: relative;
+    border-radius: 20px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-shadow);
+    padding: 20px;
   }
 
   .card-title {
-    @apply mb-3 border-b border-line pb-2 text-base font-bold text-ink;
+    @apply mb-3 text-[16px] font-semibold text-ink;
   }
 
+  /* -------------------------------- 按钮 -------------------------------- */
   .btn {
-    @apply inline-flex cursor-pointer items-center justify-center gap-1 border border-line bg-white px-3 py-1.5 text-sm
-      font-medium text-ink transition-none hover:bg-soft disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-soft
-      disabled:text-ink-soft;
+    @apply inline-flex min-h-[38px] cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap
+      rounded-[13px] px-4 py-2 text-[14.5px] font-medium text-ink transition-all duration-200
+      focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20;
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.62));
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
+    box-shadow: 0 4px 14px -6px rgba(76, 29, 149, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.95);
   }
 
+  .btn:hover {
+    background: linear-gradient(150deg, rgba(255, 255, 255, 1), rgba(255, 255, 255, 0.78));
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px -10px rgba(124, 58, 237, 0.35), inset 0 1px 0 rgba(255, 255, 255, 1);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
+  }
+
+  /* 主操作：紫→粉果冻渐变，白字对比 5.0:1 */
   .btn-primary {
-    @apply border-brand bg-brand text-white hover:bg-brand-dark;
+    border-color: rgba(255, 255, 255, 0.35);
+    background: linear-gradient(135deg, #7c3aed 0%, #a21caf 55%, #db2777 100%);
+    color: #ffffff;
+    font-weight: 600;
+    box-shadow: 0 8px 22px -8px rgba(124, 58, 237, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  .btn-primary:hover {
+    background: linear-gradient(135deg, #8b5cf6 0%, #b31fb8 55%, #ec4899 100%);
+    color: #ffffff;
+    box-shadow: 0 12px 28px -8px rgba(219, 39, 119, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   }
 
   .btn-danger {
-    @apply border-danger bg-white text-danger hover:bg-soft;
+    border-color: rgba(255, 255, 255, 0.4);
+    background: linear-gradient(135deg, #be123c, #e11d48);
+    color: #ffffff;
+    box-shadow: 0 8px 20px -8px rgba(190, 18, 60, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
+
+  .btn-danger:hover {
+    background: linear-gradient(135deg, #e11d48, #f43f5e);
+    color: #ffffff;
   }
 
   .btn-sm {
-    @apply px-2 py-1 text-xs;
+    @apply min-h-[32px] rounded-[10px] px-3 py-1.5 text-[13.5px];
   }
 
+  /* 禁用态不用整体透明——保持可读，只换成灰玻璃 */
+  .btn:disabled,
+  .btn[disabled] {
+    cursor: not-allowed;
+    border-color: rgba(255, 255, 255, 0.7);
+    background: rgba(244, 238, 252, 0.9);
+    color: #6a6188;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .btn-primary:disabled,
+  .btn-primary[disabled] {
+    border-color: transparent;
+    background: linear-gradient(135deg, #c9bce8, #d9b6d8);
+    color: #3d3358;
+  }
+
+  /* -------------------------------- 表单 -------------------------------- */
   .input {
-    @apply w-full rounded-none border border-line bg-white px-2 py-1.5 text-sm text-ink outline-none
-      focus:border-brand;
+    @apply w-full min-h-[42px] rounded-[13px] px-3.5 py-2 text-[15.5px] text-ink transition-all duration-150
+      placeholder:text-ink-faint focus:outline-none;
+    border: 1px solid rgba(124, 58, 237, 0.16);
+    background: rgba(255, 255, 255, 0.78);
+    box-shadow: inset 0 1px 2px rgba(76, 29, 149, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .input:hover {
+    border-color: rgba(124, 58, 237, 0.28);
+  }
+
+  .input:focus {
+    border-color: var(--brand);
+    background: #ffffff;
+    box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.16), inset 0 1px 2px rgba(76, 29, 149, 0.04);
+  }
+
+  .input:disabled {
+    background: rgba(244, 238, 252, 0.85);
+    color: var(--ink-soft);
   }
 
   .label {
-    @apply mb-1 block text-sm font-medium text-ink;
+    @apply mb-1.5 block text-[14px] font-semibold text-ink-soft;
   }
 
   .hint {
-    @apply text-xs text-ink-soft;
+    @apply text-[13.5px] leading-[1.75] text-ink-soft;
   }
 
+  /* -------------------------------- 表格 -------------------------------- */
   .table {
-    @apply w-full border-collapse text-sm;
+    @apply w-full border-collapse text-[14.5px];
   }
 
   .table th,
   .table td {
-    @apply border border-line px-2 py-1.5 text-left align-top;
+    @apply px-3 py-3 text-left align-middle;
+    border-bottom: 1px solid rgba(124, 58, 237, 0.12);
   }
 
   .table thead th {
-    @apply bg-soft font-bold;
+    @apply whitespace-nowrap text-[13px] font-semibold text-ink-soft;
+    border-bottom: 1px solid rgba(124, 58, 237, 0.2);
   }
 
+  .table tbody th {
+    @apply font-medium text-ink;
+  }
+
+  .table tbody tr {
+    @apply transition-colors duration-150;
+  }
+
+  .table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.55);
+  }
+
+  .table tbody tr:last-child th,
+  .table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  /* -------------------------------- 标记 -------------------------------- */
   .badge {
-    @apply inline-block border border-line px-1.5 py-0.5 text-xs font-medium;
+    @apply inline-flex items-center rounded-full px-2.5 py-1 text-[13px] font-medium leading-5 text-ink-soft;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(124, 58, 237, 0.18);
   }
 
   .badge-brand {
-    @apply border-brand text-brand;
+    background: rgba(124, 58, 237, 0.12);
+    border-color: rgba(124, 58, 237, 0.26);
+    color: #5b21b6;
   }
 
   .badge-ok {
-    @apply border-ok text-ok;
+    background: rgba(124, 58, 237, 0.12);
+    border-color: rgba(124, 58, 237, 0.26);
+    color: #5b21b6;
   }
 
   .badge-danger {
-    @apply border-danger text-danger;
+    background: rgba(190, 18, 60, 0.1);
+    border-color: rgba(190, 18, 60, 0.26);
+    color: #9f1239;
   }
 
+  /* -------------------------------- 提示 -------------------------------- */
   .alert {
-    @apply border px-3 py-2 text-sm;
+    @apply rounded-[15px] px-4 py-3.5 text-[14.5px] leading-[1.7];
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
   }
 
   .alert-error {
-    @apply border-danger bg-white text-danger;
+    background: rgba(255, 241, 243, 0.92);
+    border-color: rgba(190, 18, 60, 0.22);
+    color: #8f1030;
   }
 
   .alert-info {
-    @apply border-brand bg-white text-brand;
+    background: rgba(245, 240, 255, 0.85);
+    border-color: rgba(124, 58, 237, 0.2);
+    color: var(--ink-soft);
   }
 
   .alert-ok {
-    @apply border-ok bg-white text-ok;
+    background: rgba(240, 249, 255, 0.9);
+    border-color: rgba(14, 116, 144, 0.22);
+    color: #155e75;
   }
 
   .section-title {
-    @apply mb-2 mt-1 text-sm font-bold uppercase tracking-wide text-ink-soft;
+    @apply mb-2 mt-1 text-[13px] font-semibold text-ink-soft;
+  }
+
+  /* -------------------------------- 标题 -------------------------------- */
+  .page-title {
+    @apply text-[24px] font-semibold text-ink;
+  }
+
+  .stat-value {
+    @apply text-[28px] font-semibold text-ink;
   }
 }
 
-/* 移动端日历横向滚动容器：仅使用纯色与边框，无渐隐遮罩 */
+/* ------------------------------ 渐变标题（Auroraqua 签名） ------------------------------ */
+.gradient-text {
+  background: linear-gradient(120deg, #6d28d9 0%, #a21caf 60%, #be185d 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* ------------------------------ 磨砂导航栏 ------------------------------ */
+.nav-blur {
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 8px 24px -18px rgba(76, 29, 149, 0.45);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .nav-blur,
+  .card {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --ink-soft: #33294f;
+    --ink-faint: #4a4168;
+    --line: #b8a6dd;
+    --line-strong: #9d86cd;
+    --glass-bg: #ffffff;
+  }
+
+  .card,
+  .btn,
+  .input {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .btn:hover,
+  .btn:active:not(:disabled),
+  .cal-cell:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ------------------------------ 横向滚动容器 ------------------------------ */
 .scroll-x {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  border: 1px solid var(--line);
+  border-radius: 14px;
 }
 
 .scroll-x table {
   min-width: 720px;
 }
 
+.scroll-x::-webkit-scrollbar {
+  height: 8px;
+}
+
+.scroll-x::-webkit-scrollbar-thumb {
+  background: rgba(124, 58, 237, 0.3);
+  border-radius: 999px;
+}
+
+.scroll-x::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 .nowrap {
   white-space: nowrap;
 }
 
+/* 日历单元格：冰片悬停轻浮起 */
+.cal-cell {
+  transition: background-color 0.18s cubic-bezier(0.25, 0.1, 0.25, 1), border-color 0.18s ease,
+    box-shadow 0.18s ease, transform 0.18s cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+.cal-cell:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+/* 选中态：果冻渐变 + 粉色外发光 */
+.cal-selected {
+  background: linear-gradient(135deg, #7c3aed 0%, #a21caf 55%, #db2777 100%) !important;
+  border-color: rgba(255, 255, 255, 0.4) !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 22px -10px rgba(219, 39, 119, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+}
+
 /* ------------------------------ 打印样式 ------------------------------ */
 @media print {
-  .no-print {
+  .no-print,
+  .aurora-field {
     display: none !important;
   }
 
   body {
     font-size: 11px;
     color: #000;
+    background: #fff;
   }
 
   .card {
     border: 1px solid #000;
     padding: 0;
+    box-shadow: none;
     page-break-inside: auto;
+    background: #fff;
   }
 
   .table th,
@@ -179,6 +511,12 @@ a:hover {
 
   .table thead th {
     background: #eeeeee !important;
+    color: #000;
+  }
+
+  .badge {
+    background: none !important;
+    color: #000;
   }
 
   a {

@@ -10,11 +10,12 @@ import {
   summarizeTaskResult,
 } from '@/lib/result';
 import { formatDateTime, weekdayLabel, friendlyDate } from '@/lib/date-utils';
+import { shiftTimeText } from '@/lib/display';
 import { TASK_STATUS_LABEL } from '@/lib/types';
 import PrintButton from './print-button';
 import ManualAdjustPanel from './manual-adjust-panel';
 
-export const metadata = { title: '排班结果 - 排班系统' };
+export const metadata = { title: '排班结果 - SchSys' };
 
 export default async function TaskResultPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage();
@@ -75,10 +76,10 @@ export default async function TaskResultPage({ params }: { params: Promise<{ id:
   const totalGap = gaps.reduce((sum, gap) => sum + gap.missing, 0);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 no-print">
         <div>
-          <h1 className="text-lg font-bold">{task.name} · 排班结果</h1>
+          <h1 className="page-title">{task.name} · 排班结果</h1>
           <p className="hint">
             {task.dateStart} ~ {task.dateEnd} ・ <span className="badge">{TASK_STATUS_LABEL[task.status] ?? task.status}</span>
             {task.lastMatchedAt ? <> ・ 最近匹配：{formatDateTime(task.lastMatchedAt)}（种子 {task.matchSeed}）</> : null}
@@ -131,24 +132,24 @@ export default async function TaskResultPage({ params }: { params: Promise<{ id:
       <div className="card">
         <div className="card-title">当前进度</div>
         <div className="grid gap-3 md:grid-cols-4">
-          <div className="border border-line p-3">
+          <div className="rounded-xl bg-soft p-3.5">
             <div className="hint">已安排 / 总需求（人次）</div>
-            <div className="text-2xl font-bold">
+            <div className="stat-value">
               {task.assignments.length} / {summary?.required ?? 0}
             </div>
           </div>
-          <div className="border border-line p-3">
+          <div className="rounded-xl bg-soft p-3.5">
             <div className="hint">缺口人次</div>
-            <div className={`text-2xl font-bold ${totalGap > 0 ? 'text-danger' : 'text-ok'}`}>{totalGap}</div>
+            <div className={`stat-value ${totalGap > 0 ? 'text-danger' : 'text-ok'}`}>{totalGap}</div>
           </div>
-          <div className="border border-line p-3">
+          <div className="rounded-xl bg-soft p-3.5">
             <div className="hint">来源分布</div>
             <div className="text-sm">
               首选 {summary?.preferred ?? 0} ・ 次选 {summary?.backup ?? 0} ・ 手动 {summary?.manual ?? 0}
             </div>
             <div className="hint">兼顾多区域 {summary?.multiAreaAssignments ?? 0} 人次</div>
           </div>
-          <div className="border border-line p-3">
+          <div className="rounded-xl bg-soft p-3.5">
             <div className="hint">状态</div>
             <div className="text-sm">
               {totalGap === 0 ? <span className="text-ok font-bold">全部满足</span> : <span className="text-danger font-bold">仍存在缺口</span>}
@@ -238,7 +239,7 @@ export default async function TaskResultPage({ params }: { params: Promise<{ id:
                             <div className="hint">{row.groupName}</div>
                           </td>
                           <td className="nowrap">
-                            {row.startTime}~{row.endTime}
+                            {shiftTimeText(row.startTime, row.endTime)}
                           </td>
                           <td className="nowrap">{row.headcount}</td>
                           <td>
@@ -327,7 +328,7 @@ export default async function TaskResultPage({ params }: { params: Promise<{ id:
                           className={`mr-2 inline-block border px-2 py-0.5 ${entry.manual ? 'border-brand' : 'border-line'}`}
                         >
                           {entry.date}（{weekdayLabel(entry.date)}） {entry.shiftName} · {entry.areaName}{' '}
-                          {entry.startTime}~{entry.endTime}
+                          {shiftTimeText(entry.startTime, entry.endTime)}
                           <span className={`hint ml-1 ${entry.manual ? 'text-brand' : ''}`}>
                             {sourceText(entry.source, entry.manual)}
                           </span>

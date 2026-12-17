@@ -60,46 +60,49 @@ export async function POST(request: Request, context: { params: Promise<{ uuid: 
 
   const cells = buildRequirementCells(task);
   const cellKeys = new Set(cells.map((cell) => `${cell.date}|${cell.shiftId}`));
-  const provided = new Map<string, SelectionPayload>();
+  const cellIndex = new Map(cells.map((cell) => [`${cell.date}|${cell.shiftId}`, cell]));
+
+  // 新增流程：默认全不选，用户只提交自己选中（首选/次选）或明确标记无法的日期
+  const missingReason: string[] = [];
+  const rowMap = new Map<string, { date: string; shiftId: string; choice: string; reason: string | null }>();
+
   for (const selection of body.selections ?? []) {
     if (!isDateString(selection.date) || !selection.shiftId) continue;
-    provided.set(`${selection.date}|${selection.shiftId}`, selection);
-  }
-
-  // 校验：所有日期×班次都必须三选一；无法排班必须填理由
-  const missing: string[] = [];
-  const missingReason: string[] = [];
-  const rows: Array<{ date: string; shiftId: string; choice: string; reason: string | null }> = [];
-
-  for (const cell of cells) {
-    const key = `${cell.date}|${cell.shiftId}`;
-    const selection = provided.get(key);
-    if (!selection || !selection.choice) {
-      missing.push(key);
-      continue;
-    }
-    if (!VALID_CHOICES.has(selection.choice)) {
-      missing.push(key);
-      continue;
-    }
+    const key = `${selection.date}|${selection.shiftId}`;
+    if (!cellIndex.has(key)) continue; // 忽略不在需求内的格子
+    if (!selection.choice || !VALID_CHOICES.has(selection.choice)) continue;
     const reason = (selection.reason ?? '').trim();
     if (selection.choice === 'unavailable' && !reason) {
       missingReason.push(key);
       continue;
     }
-    rows.push({
-      date: cell.date,
-      shiftId: cell.shiftId,
+    rowMap.set(key, {
+      date: selection.date,
+      shiftId: selection.shiftId,
       choice: selection.choice,
       reason: selection.choice === 'unavailable' ? reason.slice(0, 500) : null,
     });
   }
 
-  if (missing.length > 0) {
-    return fail(`还有 ${missing.length} 个“日期+班次”未选择，请全部完成后再提交`, 422, { missing: missing.slice(0, 20) });
-  }
+  const rows = [...rowMap.values()];
+
   if (missingReason.length > 0) {
     return fail(`有 ${missingReason.length} 处选择“无法排班”但未填写理由`, 422, { missingReason: missingReason.slice(0, 20) });
+  }
+  if (rows.length === 0) {
+    return fail('请至少选择一天（首选或次选）后再提交', 422);
+  }
+
+  // 最少天数：首选 + 次选合计（按日期去重）
+  const chosenDates = new Set(
+    rows.filter((row) => row.choice === 'preferred' || row.choice === 'backup').map((row) => row.date),
+  );
+  if (task.minDaysPerPerson && chosenDates.size < task.minDaysPerPerson) {
+    return fail(
+      `至少需要选择 ${task.minDaysPerPerson} 天（首选+次选合计），当前已选 ${chosenDates.size} 天`,
+      422,
+      { minDays: task.minDaysPerPerson, chosenDays: chosenDates.size },
+    );
   }
 
   const submission = await prisma.$transaction(async (tx) => {

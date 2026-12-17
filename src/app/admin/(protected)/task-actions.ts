@@ -9,7 +9,7 @@ import { writeAuditLog } from '@/lib/session';
 import { isDateString, diffDays } from '@/lib/date-utils';
 import { normalizeDraft, generateRequirements } from '@/lib/task-draft';
 import { buildCalendarSnapshot } from '@/lib/calendar-service';
-import { serializeDateRule } from '@/lib/schedule-rules';
+import { normalizeDateRule, serializeDateRule } from '@/lib/schedule-rules';
 
 export type ActionState = { error?: string; ok?: string };
 
@@ -30,7 +30,7 @@ export async function createTaskAction(_prev: ActionState, formData: FormData): 
   const { draft, errors } = normalizeDraft(parsed);
   if (errors.length > 0) return { error: errors.slice(0, 6).join('；') };
 
-  const years = [...new Set([Number(draft.dateStart.slice(0, 4)), Number(draft.dateEnd.slice(0, 4))])];
+  const years = [...new Set(draft.selectedDates.map((date) => Number(date.slice(0, 4))))].filter(Number.isFinite);
   const snapshot = await buildCalendarSnapshot(years, {
     weekend: draft.weekend,
     manualEntries: draft.calendar?.manualEntries,
@@ -56,41 +56,52 @@ export async function createTaskAction(_prev: ActionState, formData: FormData): 
         fillDeadline,
         fillPasswordHash: await hashPassword(plainFillPassword),
         status: 'draft',
-        allowSameDayMultiple: draft.allowSameDayMultiple,
-        areaCoverage: draft.areaCoverage,
-        maxAreasPerPerson: draft.maxAreasPerPerson,
-        lessDefaultMax: draft.lessDefaultMax ?? null,
+        allowSameDayMultiple: false,
+        areaCoverage: 'shared',
+        // 一人负责整组，因此上限取「组内区域数」的最大值
+        maxAreasPerPerson: Math.max(1, ...draft.groups.map((group) => group.areas.length)),
+        lessDefaultMax: null,
         calendarConfig: snapshot.json,
+        selectedDates: JSON.stringify(draft.selectedDates),
+        minDaysPerPerson: draft.minDaysPerPerson,
       },
     });
 
-    for (const [shiftIndex, shift] of draft.shifts.entries()) {
-      const defaultHeadcount = Math.max(1, ...shift.areas.map((area) => area.defaultHeadcount));
-      const createdShift = await tx.shift.create({
-        data: {
-          taskId: task.id,
-          name: shift.name,
-          startTime: shift.startTime,
-          endTime: shift.endTime,
-          defaultHeadcount,
-          sortOrder: shiftIndex,
-          dateRule: serializeDateRule(shift.dateRule),
-        },
-      });
-      for (const [areaIndex, area] of shift.areas.entries()) {
+    // 单一时段：留空表示全天
+    const createdShift = await tx.shift.create({
+      data: {
+        taskId: task.id,
+        name: '值班',
+        startTime: draft.timeStart || '',
+        endTime: draft.timeEnd || '',
+        defaultHeadcount: Math.max(1, ...draft.groups.map((group) => group.headcount)),
+        sortOrder: 0,
+        dateRule: serializeDateRule(
+          normalizeDateRule({
+            weekdays: [],
+            eveOfWorkday: false,
+            excludeHolidays: false,
+            includeDates: draft.selectedDates,
+            excludeDates: [],
+          }),
+        ),
+      },
+    });
+
+    let sortOrder = 0;
+    for (const [groupIndex, group] of draft.groups.entries()) {
+      for (const [areaIndex, areaName] of group.areas.entries()) {
         const createdArea = await tx.area.create({
           data: {
             taskId: task.id,
             shiftId: createdShift.id,
-            name: area.name,
-            groupName: area.groupName,
-            defaultHeadcount: area.defaultHeadcount,
-            sortOrder: areaIndex,
+            name: areaName,
+            groupName: group.name,
+            defaultHeadcount: group.headcount,
+            sortOrder: sortOrder++,
           },
         });
-        const rows = generated.rows.filter(
-          (row) => row.shiftIndex === shiftIndex && row.areaIndex === areaIndex,
-        );
+        const rows = generated.rows.filter((row) => row.groupIndex === groupIndex && row.areaIndex === areaIndex);
         if (rows.length > 0) {
           await tx.taskDayRequirement.createMany({
             data: rows.map((row) => ({
@@ -112,7 +123,7 @@ export async function createTaskAction(_prev: ActionState, formData: FormData): 
     adminId: session.adminId,
     taskId,
     action: 'task.create',
-    detail: `创建任务「${draft.name}」（${draft.dateStart} ~ ${draft.dateEnd}，${draft.shifts.length} 个班次，${generated.summary.areas} 个区域，需求 ${generated.summary.totalRequired} 人次；日历来源 ${snapshot.calendar.map((item) => item.provider).join('/')}）`,
+    detail: `创建任务「${draft.name}」（${draft.dateStart} ~ ${draft.dateEnd}，选中 ${draft.selectedDates.length} 天，${draft.groups.length} 个区域组 / ${generated.summary.areas} 个区域，需求 ${generated.summary.totalRequired} 人次；每人最少 ${draft.minDaysPerPerson ?? '不限'} 天；日历来源 ${snapshot.calendar.map((item) => item.provider).join('/')}）`,
   });
 
   redirect(`/admin/tasks/${taskId}?created=1`);

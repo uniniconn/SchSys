@@ -57,6 +57,10 @@ model Task {
   maxAreasPerPerson Int   @default(2)
   /// 日历快照（JSON：条目、来源、抓取时间、自定义），保证历史任务可复现
   calendarConfig   String?
+  /// 任务实际选中的排班日期（JSON 数组，yyyy-MM-dd）；为空时回退到按班次规则展开
+  selectedDates    String?
+  /// 每个填写者至少需要选择的日期数（首选+次选合计，空表示不限）
+  minDaysPerPerson Int?
   /// 少排偏好的默认上限（可空）
   lessDefaultMax   Int?
   /// 匹配随机种子

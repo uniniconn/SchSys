@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { requireAdminPage } from '@/lib/auth';
 import { formatDateTime } from '@/lib/date-utils';
 
-export const metadata = { title: '管理员账号管理 - 排班系统' };
+export const metadata = { title: '管理员账号管理 - SchSys' };
 
 export default async function AdminAccountsPage() {
   const session = await requireAdminPage();
@@ -11,9 +11,9 @@ export default async function AdminAccountsPage() {
   const admins = await prisma.admin.findMany({ orderBy: { createdAt: 'asc' } });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-lg font-bold">管理员账号管理</h1>
+        <h1 className="page-title">管理员账号管理</h1>
         <p className="hint">
           本系统只有管理员登录入口，不提供普通用户注册与登录。填写排班意愿的用户仅凭专属链接 + 填写密码进入，无需账号。
         </p>
